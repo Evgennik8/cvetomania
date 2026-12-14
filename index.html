@@ -94,6 +94,7 @@ h2{font-family:var(--display);font-weight:500;font-size:clamp(1.5rem,4vw,2.1rem)
 .review{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:22px}
 .review blockquote{margin:0 0 12px}
 .review figcaption{color:var(--muted);font-weight:600}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}
 footer{padding:32px 0;color:var(--muted);border-top:1px solid var(--line);font-size:.95rem}
 </style>
 </head>
@@ -159,6 +160,7 @@ footer{padding:32px 0;color:var(--muted);border-top:1px solid var(--line);font-s
     <div class="wrap">
       <h2>Оформить заказ</h2>
       <form class="order" id="orderForm">
+        <input class="hp" type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <label for="name">Ваше имя</label>
         <input id="name" name="name" autocomplete="name" required>
         <label for="phone">Телефон</label>
@@ -270,6 +272,9 @@ if (REVIEWS.length) {
 document.getElementById("date").min = new Date().toISOString().slice(0, 10);
 
 // Адрес скрипта, который принимает заказы (Google Apps Script).
+// Запоминаем, когда открыли страницу: быстрее пары секунд человек форму не заполнит.
+var pageLoaded = Date.now();
+
 var ORDER_URL = "https://script.google.com/macros/s/AKfycbyAX4-4cM6HPUH0wtHng_AtH_YkEeZkpBjzYGK_oc-VuCxwwrc07hljV5gVTgm4PEts/exec";
 
 document.getElementById("orderForm").addEventListener("submit", function (e) {
@@ -284,7 +289,9 @@ document.getElementById("orderForm").addEventListener("submit", function (e) {
     name: name,
     phone: document.getElementById("phone").value.trim(),
     bouquet: b.name + " \u2014 $" + b.price,
-    date: document.getElementById("date").value
+    date: document.getElementById("date").value,
+    website: document.getElementById("website").value,
+    elapsed: Math.round((Date.now() - pageLoaded) / 1000)
   };
 
   button.disabled = true;
@@ -294,12 +301,18 @@ document.getElementById("orderForm").addEventListener("submit", function (e) {
   fetch(ORDER_URL, { method: "POST", body: JSON.stringify(order) })
     .then(function (response) { return response.json(); })
     .then(function (result) {
-      if (!result.ok) { throw new Error("server"); }
+      if (!result.ok) { throw new Error(result.error || "server"); }
       msg.textContent = "Спасибо, " + name + "! Заказ на букет «" + b.name + "» принят, мы вам перезвоним.";
       form.reset();
     })
-    .catch(function () {
-      msg.textContent = "Не удалось отправить заказ. Попробуйте ещё раз или напишите нам в Telegram.";
+    .catch(function (err) {
+      if (err.message === "limit") {
+        msg.textContent = "Слишком много заказов за короткое время. Попробуйте позже или напишите нам в Telegram.";
+      } else if (err.message === "invalid") {
+        msg.textContent = "Проверьте имя, телефон и дату: что-то указано неверно.";
+      } else {
+        msg.textContent = "Не удалось отправить заказ. Попробуйте ещё раз или напишите нам в Telegram.";
+      }
     })
     .finally(function () { button.disabled = false; });
 });
